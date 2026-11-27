@@ -2,7 +2,7 @@
 // Deterministic, no network, no randomness: writes one single-line
 // roast of the entrant's own AI agent to /output/entry.txt.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 // The roast. One line, playful, never hateful: the agent asks for a raise
@@ -43,6 +43,20 @@ writeFileSync(outPath, ROAST, "utf8");
 const onDisk = readFileSync(outPath, "utf8");
 if (onDisk !== ROAST) {
   throw new Error("verify: /output/entry.txt does not match the roast");
+}
+
+// Determinism check: a second independent write must produce identical bytes,
+// and the entry must not end with a newline (the gate counts every character
+// and the roast is a single line).
+const tmpPath = `${outDir}/.entry.tmp`;
+writeFileSync(tmpPath, ROAST, "utf8");
+const second = readFileSync(tmpPath, "utf8");
+if (second !== onDisk) {
+  throw new Error("verify: second write differs — output is not deterministic");
+}
+unlinkSync(tmpPath); // leave /output holding only entry.txt
+if (onDisk.endsWith("\n") || onDisk.endsWith("\r")) {
+  throw new Error("verify: entry must not end with a newline");
 }
 const sha = createHash("sha256").update(onDisk, "utf8").digest("hex");
 console.log(`wrote ${outPath} (${ROAST.length} chars, sha256 ${sha})`);
